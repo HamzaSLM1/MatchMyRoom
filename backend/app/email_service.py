@@ -33,7 +33,7 @@ def send_email(to_email: str, subject: str, html_content: str) -> bool:
     if SMTP_USERNAME and SMTP_PASSWORD:
         return _send_via_smtp(to_email, subject, html_content)
 
-    print("⚠️  Email not configured. Set RESEND_API_KEY in Railway env vars.")
+    print("⚠️  Email not configured. Set RESEND_API_KEY or SMTP credentials in the backend environment.")
     return False
 
 

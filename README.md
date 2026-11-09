@@ -1,66 +1,29 @@
 # MatchMyRoom
 
-A roommate matching app for McGill and Concordia students in Montréal. Students can build a profile, answer questions about housing and daily habits, browse compatibility scores, and connect through messaging.
+MatchMyRoom helps McGill and Concordia students find compatible roommates in Montréal. Students complete a housing and lifestyle questionnaire, browse ranked matches, and connect through likes and messaging.
 
-## Features
+## Stack
 
-- **Compatibility scoring** based on budget, location, gender, lifestyle, and pets. Shows matches above 50% compatibility, plus same-gender profiles at lower scores, while respecting housing exclusions.
-- **Profiles and questionnaires** to make potential roommate matches easier to evaluate.
-- **Likes and messaging** to connect with other students.
-- **Profile photos** with optional Cloudinary integration.
-
-## Tech stack
-
-| Layer | Tools |
+| Layer | Technologies |
 | --- | --- |
 | Frontend | React, Vite, CSS |
-| Backend | Python, FastAPI, SQLAlchemy |
-| Data | PostgreSQL, Alembic |
-| Authentication | Supabase Auth |
-| Media | Cloudinary |
+| API | Python, FastAPI, Pydantic |
+| Compatibility ranking | scikit-learn decision tree, optional Claude API structured outputs |
+| Data | PostgreSQL, SQLAlchemy, Alembic |
+| Authentication and photos | Supabase Auth, Cloudinary |
+| Local containers and CI | Docker Compose, Nginx, GitHub Actions |
 
-The matching logic is a weighted scoring algorithm in [`backend/app/matching.py`](backend/app/matching.py), rather than a machine learning model.
+## How matching works
+
+1. FastAPI stores questionnaire responses in PostgreSQL. The scorer uses housing, budget, location, gender, lifestyle and pet answers to calculate a base score. Housing exclusions apply before ranking. Eligible pairs have a base score above 50 or the same explicitly stated gender and a positive base score.
+2. A scikit-learn decision tree reranks eligible pairs using agreement across structured questionnaire fields. The final score is 85% base score and 15% model score when at least two model fields are comparable. Training uses reproducible synthetic preference pairs and rule-derived labels. The resulting score is a ranking signal with no calibration against real roommate outcomes.
+3. With bio enrichment enabled, a bio edit sends the bio text to Claude. Structured output supplies validated lifestyle codes for unanswered model fields. The application stores those signals alongside the current bio and reuses them during ranking. An unavailable or invalid response leaves the model using questionnaire answers. Clearing the bio removes its signals.
+4. SQLAlchemy reads candidates in batches and updates shared match rows in PostgreSQL. A transaction lock serializes recalculations so concurrent edits cannot write conflicting scores for the same pair. The match endpoint reads those rows in score order. Questionnaire submissions and scoring-relevant bio edits trigger recalculation. Existing scores refresh when a participant resubmits the questionnaire or calls the calculate endpoint.
+
+The optional Claude explanation endpoint describes an existing match. The [API guide](docs/API.md) explains the score breakdown and matching endpoints.
 
 ## Run locally
 
-You'll need Python 3.11, Node.js 18+, npm, PostgreSQL, and access to the Supabase project configured for this app.
+Use Python 3.11, Node.js 20+, PostgreSQL and a Supabase project, or use Docker Compose for the application and database. Supabase Auth handles sign-in and issues JWTs. Cloudinary is optional for profile pictures.
 
-1. Clone the repository and create your environment files:
-
-   ```bash
-   git clone https://github.com/HamzaSLM1/MatchMyRoom.git
-   cd MatchMyRoom
-   cp .env.example .env
-   cp frontend/.env.example frontend/.env
-   ```
-
-2. Set `DATABASE_URL` in the root `.env` to a working PostgreSQL database. Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `frontend/.env`. The backend currently verifies tokens against this project's Supabase instance, so using a different Supabase project also requires updating the JWKS URL in [`backend/app/main.py`](backend/app/main.py).
-
-3. Start the API:
-
-   ```bash
-   cd backend
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   python -m uvicorn app.main:app --reload
-   ```
-
-4. In another terminal, start the frontend from the repository root:
-
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
-Open [localhost:3000](http://localhost:3000) for the app or [localhost:8000/docs](http://localhost:8000/docs) for the API documentation. The API runs on port 8000.
-
-## Project layout
-
-- [`frontend/`](frontend/) — React interface
-- [`backend/app/`](backend/app/) — API, database models, and matching logic
-- [`backend/alembic/`](backend/alembic/) — database migrations
-- [`tests/`](tests/) — backend tests
-
-This is an evolving student project. Configuration and integrations may need adjustment for a separate deployment.
+See [setup](docs/SETUP.md) for environment variables and Docker instructions, and [testing](docs/TESTING_GUIDE.md) for checks. The API, matching code and migrations live in [backend](backend/), and the React app lives in [frontend](frontend/).

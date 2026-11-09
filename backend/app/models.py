@@ -18,16 +18,17 @@ class User(Base):
     university = Column(String, nullable=True)  # "mcgill" or "concordia"
     program = Column(String(100), nullable=True)  # User's program/faculty of study
     bio = Column(String(500), nullable=True)  # User bio/description
+    bio_signals = Column(JSON(none_as_null=True), nullable=True)
     profile_pic_url = Column(String, nullable=True)  # Cloudinary URL
     social_links = Column(JSON, nullable=True)  # { instagram, linkedin, twitter }
     questionnaire_completed = Column(Boolean, default=False)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
-    # Share token for public profile links (Feature 12)
+    # Share token for public profile links
     share_token = Column(String, unique=True, nullable=True, index=True)
 
-    # Last seen timestamp for online presence tracking (Feature 3)
+    # Last seen timestamp for online presence tracking
     # None means the user is currently online; a datetime means they were last seen at that time
     last_seen = Column(DateTime, nullable=True)
 

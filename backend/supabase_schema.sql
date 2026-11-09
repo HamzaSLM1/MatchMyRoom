@@ -1,5 +1,6 @@
--- This trigger automatically creates a user in the public.users table
--- whenever a new user signs up via Supabase Auth.
+-- Optional provisioning for application tables hosted in Supabase PostgreSQL.
+-- Run after Alembic creates public.users in the same database as auth.users.
+-- Standalone PostgreSQL uses the API's /api/auth/sync-user endpoint instead.
 
 -- Create the function
 CREATE OR REPLACE FUNCTION public.handle_new_user()

@@ -27,7 +27,15 @@ from .schemas import (
     SwipeRequest, SwipeResponse, SwipeHistoryItem, SendInitialMessageRequest,
     BlockRequest, ReportRequest
 )
-from .matching import calculate_compatibility, calculate_compatibility_breakdown, get_question_text, same_stated_gender, QUESTION_LABELS
+from .bio_signals import extract_bio_signals
+from .matching import (
+    QUESTION_LABELS,
+    calculate_compatibility,
+    calculate_compatibility_breakdown,
+    get_question_text,
+    rank_compatibility,
+    same_stated_gender,
+)
 from .cloudinary_config import init_cloudinary, upload_profile_picture, delete_profile_picture
 from .email_service import send_new_matches_notification, send_like_notification, send_mutual_match_notification, send_message_notification
 from .utils import get_blocked_user_ids
@@ -201,9 +209,7 @@ def validate_university_email(email: str) -> bool:
 
 # ─── Profile Endpoints (Authenticated) ───
 
-# Feature 12: Public profile endpoint — no auth required.
-# IMPORTANT: this must be declared BEFORE /api/profile/{user_id} so FastAPI
-# does not interpret the literal string "public" as a user_id integer.
+# Public profile shared by token.
 @app.get("/api/profile/public/{share_token}")
 def get_public_profile(share_token: str, db: Session = Depends(get_db)):
     """Get a public profile by share token — no auth required"""
@@ -221,7 +227,7 @@ def get_public_profile(share_token: str, db: Session = Depends(get_db)):
     }
 
 
-# Feature 12: Share token endpoint — authenticated, own profile only.
+# Share token for the authenticated user's profile.
 # Also declared before /{user_id} to avoid route conflicts.
 @app.get("/api/profile/{user_id}/share-token")
 def get_share_token(
@@ -261,7 +267,7 @@ def get_profile(
         if user_id in blocked_ids:
             raise HTTPException(status_code=404, detail="User not found")
 
-    # Feature 3: compute is_online — True when last_seen is None AND user has an active WS connection
+    # Online presence requires an active WebSocket connection.
     is_online = (user.last_seen is None) and (user.id in ws_manager.active_connections)
 
     return UserProfile(
@@ -295,13 +301,21 @@ def update_profile(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    if data.bio is not None:
+    signals_changed = False
+    if data.bio is not None and data.bio != user.bio:
+        signals = extract_bio_signals(data.bio)
+        _lock_match_writes(db)
+        db.refresh(user, attribute_names=["bio", "bio_signals", "questionnaire_completed"])
+        signals_changed = signals != (user.bio_signals or {})
         user.bio = data.bio
+        user.bio_signals = signals or None
     if data.social_links is not None:
         user.social_links = data.social_links
 
+    if signals_changed and user.questionnaire_completed:
+        db.flush()
+        _recalculate_matches_for_user(user.id, db)
     db.commit()
-    db.refresh(user)
 
     return {"message": "Profile updated successfully"}
 
@@ -351,9 +365,15 @@ async def upload_picture(
     return {"message": "Profile picture uploaded successfully", "url": picture_url}
 
 
-# ─── Private helper: recalculate matches without sending emails (Feature 15) ───
+# ─── Compatibility ranking ───
+def _lock_match_writes(db: Session) -> None:
+    """Serialize ranking input updates and their shared match writes in PostgreSQL."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 0x4D4D52})
+
+
 def _recalculate_matches_for_user(user_id: UUID, db: Session) -> int:
-    """Replace a user's saved matches with currently eligible candidates."""
+    """Refresh shared match rows within the caller's transaction."""
     user_questionnaire = db.query(QuestionnaireResponse).filter(
         QuestionnaireResponse.user_id == user_id
     ).first()
@@ -387,23 +407,27 @@ def _recalculate_matches_for_user(user_id: UUID, db: Session) -> int:
         if not other_user.questionnaire:
             continue
 
-        score = calculate_compatibility(
+        base_score = calculate_compatibility(
             user_questionnaire.responses,
             other_user.questionnaire.responses
         )
 
         # A same-gender pair normally earns at least 20 points. Zero means a
         # housing exclusion (e.g. different residences), which must still apply.
-        if score <= 0:
+        if base_score <= 0:
             continue
 
         if not (
-            score > 50 or same_stated_gender(
+            base_score > 50 or same_stated_gender(
                 user_questionnaire.responses, other_user.questionnaire.responses
             )
         ):
             continue
 
+        score = rank_compatibility(
+            base_score, user_questionnaire.responses, other_user.questionnaire.responses,
+            user_questionnaire.user.bio_signals, other_user.bio_signals,
+        )
         existing_match = saved_by_other.pop(other_user.id, None)
         if existing_match:
             existing_match.compatibility_score = score
@@ -418,7 +442,6 @@ def _recalculate_matches_for_user(user_id: UUID, db: Session) -> int:
     for obsolete_match in saved_by_other.values():
         db.delete(obsolete_match)
 
-    db.commit()
     return matches_created
 
 
@@ -438,6 +461,7 @@ def submit_questionnaire(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    _lock_match_writes(db)
     # Check if questionnaire already exists
     existing = db.query(QuestionnaireResponse).filter(
         QuestionnaireResponse.user_id == user_id
@@ -456,10 +480,11 @@ def submit_questionnaire(
 
     # Always ensure flag is set
     user.questionnaire_completed = True
-    db.commit()
+    db.flush()
 
     # Update both sides' shared match rows even when this is a first submission.
     _recalculate_matches_for_user(user_id, db)
+    db.commit()
 
     return {"message": "Questionnaire submitted successfully"}
 
@@ -481,9 +506,11 @@ def calculate_matches(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    _lock_match_writes(db)
     if not db.query(QuestionnaireResponse).filter(QuestionnaireResponse.user_id == user_id).first():
         raise HTTPException(status_code=400, detail="Please complete the questionnaire first")
     matches_created = _recalculate_matches_for_user(user_id, db)
+    db.commit()
 
     return {"message": "Matches calculated successfully", "matches_found": matches_created}
 
@@ -513,7 +540,7 @@ def get_matches(
     matches = db.query(Match).filter(
         ((Match.user1_id == user_id) | (Match.user2_id == user_id)),
         Match.user1_id != Match.user2_id,
-    ).order_by(Match.compatibility_score.desc()).offset(skip).limit(limit).all()
+    ).order_by(Match.compatibility_score.desc(), Match.id).offset(skip).limit(limit).all()
 
     result = []
     # Batch load all other user ids, excluding blocked users
@@ -589,7 +616,7 @@ def get_matches(
     return result
 
 
-# ─── Feature 22: AI Match Explanation ───
+# ─── Claude match explanation ───
 @app.get("/api/matches/explain/{user_id}/{other_user_id}")
 @limiter.limit("10/minute")
 def explain_match(
@@ -660,13 +687,13 @@ Write the explanation directly (no preamble like "Here is..." or "Based on...").
 
         ai_client = anthropic.Anthropic(api_key=api_key)
         response = ai_client.messages.create(
-            model="claude-sonnet-5",
+            model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5"),
             max_tokens=300,
             messages=[{"role": "user", "content": prompt}]
         )
         explanation = response.content[0].text
         return {"explanation": explanation, "compatibility_score": match.compatibility_score}
-    except anthropic.APIError as e:
+    except anthropic.APIError:
         raise HTTPException(status_code=503, detail="AI service temporarily unavailable")
 
 
@@ -690,7 +717,13 @@ def get_match_breakdown(
     if not user_q or not other_q:
         raise HTTPException(status_code=400, detail="Both users must have completed questionnaires")
 
-    return calculate_compatibility_breakdown(user_q.responses, other_q.responses)
+    breakdown = calculate_compatibility_breakdown(user_q.responses, other_q.responses)
+    stored_score = db.query(Match.compatibility_score).filter_by(
+        user1_id=min(user_id, other_user_id), user2_id=max(user_id, other_user_id),
+    ).order_by(Match.id).limit(1).scalar()
+    if stored_score is not None:
+        breakdown["overall_score"] = stored_score
+    return breakdown
 
 
 # ─── Swipe/Like Endpoints (Authenticated) ───
@@ -1068,7 +1101,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: UUID, token: str = Q
 
     await ws_manager.connect(user_id, websocket)
 
-    # Feature 3: mark user as currently online (last_seen = None means "online right now")
+    # Clear the offline timestamp while the user is connected.
     _ws_db = next(get_db())
     try:
         db_user = _ws_db.query(User).filter(User.id == user_id).first()
@@ -1083,7 +1116,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: UUID, token: str = Q
             data = await websocket.receive_json()
             msg_type = data.get("type", "message")
 
-            # Feature 4: typing indicators — forward to recipient, do not persist
+            # Forward typing indicators without persisting them.
             if msg_type == "typing":
                 recipient_id = _as_uuid(data.get("recipient_id"))
                 if recipient_id:
@@ -1176,7 +1209,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: UUID, token: str = Q
         print(f"WEBSOCKET ERROR for user {user_id}: {type(e).__name__}: {e}")
     finally:
         ws_manager.disconnect(user_id)
-        # Feature 3: record when the user went offline
+        # Record when the user went offline.
         _ws_db = next(get_db())
         try:
             db_user = _ws_db.query(User).filter(User.id == user_id).first()
@@ -1345,7 +1378,7 @@ def sync_user(
     name: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    """Create user in Railway DB if they don't exist. Called by frontend after Supabase login."""
+    """Create an application profile in PostgreSQL after Supabase sign-in."""
     if not credentials:
         raise HTTPException(status_code=401, detail="Not authenticated")
     try:

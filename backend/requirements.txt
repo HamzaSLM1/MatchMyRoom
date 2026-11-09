@@ -11,5 +11,6 @@ slowapi==0.1.9
 resend==2.21.0
 psycopg2-binary==2.9.9
 alembic==1.13.1
-anthropic>=0.40.0
+anthropic==0.125.0
+scikit-learn==1.6.1
 cryptography

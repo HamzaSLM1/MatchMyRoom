@@ -21,8 +21,8 @@ class UserProfile(BaseModel):
     social_links: Optional[Dict[str, str]] = None
     questionnaire_completed: bool
     created_at: datetime
-    last_seen: Optional[datetime] = None  # Feature 3: last seen tracking
-    is_online: Optional[bool] = False     # Feature 3: True when last_seen is None and WS connected
+    last_seen: Optional[datetime] = None  # Last offline timestamp
+    is_online: Optional[bool] = False     # True when last_seen is None and WS connected
 
     model_config = ConfigDict(from_attributes=True)
 

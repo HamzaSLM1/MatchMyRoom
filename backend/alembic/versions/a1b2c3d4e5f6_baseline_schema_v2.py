@@ -21,10 +21,8 @@ Caveat this migration does NOT handle: if a real database already has a
 `users` table under the OLD integer-id/password-hash shape, `create_all`
 will see the table exists and silently do nothing — it will not detect or
 repair the mismatch, and it will not migrate any such rows to UUID ids.
-That requires an explicit, reviewed mapping decision (see the production
-readiness audit, "P0 — Destructive startup and incompatible migration
-history"). Confirm production's actual `users.id` column type before
-relying on this migration there.
+Migrating that schema requires an explicit mapping from integer user IDs
+to the UUID subjects issued by Supabase Auth.
 """
 from typing import Sequence, Union
 

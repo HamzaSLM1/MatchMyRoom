@@ -31,9 +31,8 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db():
-    """Build the schema on startup: Alembic for postgres, create_all otherwise."""
-    # The migration chain is postgres-only (it uses TRUNCATE ... CASCADE), so for
-    # SQLite - local dev and the test suite - build straight from the models.
+    """Apply PostgreSQL migrations or build the SQLite test schema."""
+    # The test suite builds its SQLite schema directly from the models.
     if not DATABASE_URL.startswith("postgresql"):
         Base.metadata.create_all(bind=engine)
         print("✅ Non-postgres database: tables created via create_all")

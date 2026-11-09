@@ -1,4 +1,19 @@
+"""Questionnaire compatibility rules and the ranking score for eligible pairs."""
+
+import os
 from typing import Dict
+
+from .experimental_matching import rerank_score
+
+
+def rank_compatibility(base_score, first, second, first_signals=None, second_signals=None):
+    """Rerank a rule score using questionnaire answers and optional bio signals."""
+    if os.getenv("MMR_EXPERIMENTAL_MATCHER", "1") != "1":
+        return base_score
+    if os.getenv("ANTHROPIC_BIO_SIGNALS") == "1":
+        first = {**(first_signals or {}), **{k: v for k, v in first.items() if v is not None}}
+        second = {**(second_signals or {}), **{k: v for k, v in second.items() if v is not None}}
+    return rerank_score(base_score, first, second)
 
 
 def _gender_score(user1_responses: Dict, user2_responses: Dict) -> float:
@@ -104,7 +119,7 @@ def calculate_compatibility(user1_responses: Dict[str, int], user2_responses: Di
 
         return round(max(0, min(100, score)), 1)
 
-    # ─── Case 3: Both looking — original logic ───
+    # ─── Case 3: Both looking ───
     # Support both "livingLocation" (correct) and "housingType" (legacy) keys
     user1_housing = user1_responses.get("livingLocation", user1_responses.get("housingType"))
     user2_housing = user2_responses.get("livingLocation", user2_responses.get("housingType"))

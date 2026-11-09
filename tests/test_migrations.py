@@ -181,6 +181,7 @@ class TestPostgresMigration:
             # never "INTEGER" — this is the exact bug that was reproduced live.
             assert "INT" not in str(columns["id"]).upper()
             assert "password_hash" not in columns
+            assert "JSON" in str(columns["bio_signals"]).upper()
         finally:
             engine.dispose()
 
@@ -188,17 +189,22 @@ class TestPostgresMigration:
         """Simulates a database whose schema was created directly (e.g. via
         Supabase) before Alembic ever ran against it — the scenario that made
         the old TRUNCATE migration especially dangerous."""
-        from sqlalchemy import create_engine
+        from sqlalchemy import create_engine, text
         from sqlalchemy.orm import sessionmaker
         from backend.app.models import Base, User
 
         engine = create_engine(pg_url)
         try:
             Base.metadata.create_all(bind=engine)
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE users DROP COLUMN bio_signals"))
             Session = sessionmaker(bind=engine)
             session = Session()
             seeded_id = uuid.uuid4()
-            session.add(User(id=seeded_id, name="Real User", email="real@mcgill.ca", university="mcgill"))
+            session.execute(
+                text("INSERT INTO users (id, name, email, university) VALUES (:id, :name, :email, :university)"),
+                {"id": seeded_id, "name": "Real User", "email": "real@mcgill.ca", "university": "mcgill"},
+            )
             session.commit()
             session.close()
 
@@ -208,6 +214,7 @@ class TestPostgresMigration:
             survivor = session.query(User).filter(User.id == seeded_id).first()
             assert survivor is not None
             assert survivor.email == "real@mcgill.ca"
+            assert survivor.bio_signals is None
             session.close()
         finally:
             engine.dispose()
