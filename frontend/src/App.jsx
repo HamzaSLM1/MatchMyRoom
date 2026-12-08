@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, Component } from "react";
 import { supabase } from "./supabaseClient";
+import PublicLanding from "./pages/PublicLanding";
+import "./styles/interface.css";
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 const FONTS_LINK = "https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;0,9..144,900;1,9..144,400&display=swap";
@@ -19,7 +21,7 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ minHeight: "100vh", background: "#0C0A09", color: "#FAFAF9", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'DM Sans', sans-serif" }}>
+        <div style={{ minHeight: "100vh", background: C.bg, color: C.text, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'DM Sans', sans-serif" }}>
           <div style={{ textAlign: "center", maxWidth: 400, padding: 40 }}>
             <div style={{ fontSize: 56, marginBottom: 16 }}>🏠</div>
             <h2 style={{ fontSize: 24, fontWeight: 700, marginBottom: 12 }}>Something went wrong</h2>
@@ -77,21 +79,20 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 // ─── Theme ───
 const C = {
-  bg: "#0C0A09",
-  surface: "#1C1917",
-  surfaceLight: "#292524",
-  border: "#3F3B37",
-  text: "#FAFAF9",
-  textMuted: "#A8A29E",
-  textDim: "#78716C",
-  mcgillRed: "#ED1B2F",
-  mcgillRedDark: "#B91C1C",
+  bg: "#f8f6f3",
+  surface: "#fffdfb",
+  surfaceLight: "#f4ece9",
+  border: "#e3d4d3",
+  text: "#261b20",
+  textMuted: "#66575c",
+  textDim: "#74636a",
+  mcgillRed: "#932d42",
   concordiaMaroon: "#912338",
-  concordiaGold: "#FFD700",
-  accent: "#ED1B2F",
-  accentSoft: "#F87171",
-  accentGlow: "rgba(237,27,47,0.15)",
-  green: "#22C55E",
+  concordiaAccentSoft: "#aa4057",
+  accent: "#932d42",
+  accentSoft: "#a43d51",
+  accentGlow: "rgba(147,45,66,0.12)",
+  green: "#246649",
 };
 
 const font = { display: "'Fraunces', serif", body: "'DM Sans', sans-serif" };
@@ -99,12 +100,12 @@ const font = { display: "'Fraunces', serif", body: "'DM Sans', sans-serif" };
 const applyTheme = (university) => {
   if (university === "concordia") {
     C.accent = C.concordiaMaroon;
-    C.accentSoft = C.concordiaGold;
+    C.accentSoft = C.concordiaAccentSoft;
     C.accentGlow = "rgba(145,35,56,0.15)";
   } else {
     C.accent = C.mcgillRed;
-    C.accentSoft = "#F87171";
-    C.accentGlow = "rgba(237,27,47,0.15)";
+    C.accentSoft = "#a43d51";
+    C.accentGlow = "rgba(147,45,66,0.12)";
   }
 };
 
@@ -113,10 +114,6 @@ const globalStyles = `
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: ${C.bg}; color: ${C.text}; font-family: ${font.body}; overflow-x: hidden; }
 
-  /* Landing shell: exactly one viewport tall, so the hero + footer never
-     overflow into a dead scroll. dvh keeps this honest on mobile, where
-     100vh is the *large* viewport and is taller than what's actually visible. */
-  .landing-shell { min-height: 100vh; min-height: 100dvh; }
   ::selection { background: ${C.accent}; color: white; }
   input:focus, textarea:focus { outline: none; }
 
@@ -217,7 +214,7 @@ const globalStyles = `
     width: 100%;
     padding: 14px 16px;
     background: ${C.surface};
-    border: 1.5px solid ${C.border};
+    border: 1.5px solid #967b82;
     border-radius: 10px;
     color: ${C.text};
     font-family: ${font.body};
@@ -284,82 +281,40 @@ const questions = [
   { id: "moveIn", question: "When are you looking to move in?", icon: "📅", options: ["August", "January", "May", "ASAP / Flexible"] },
 ];
 
-function Logo({ size = 28, university = "mcgill" }) {
-  const gradientColors = university === "concordia" ? `${C.concordiaMaroon}, ${C.concordiaGold}` : `${C.mcgillRed}, ${C.mcgillRedDark}`;
+function Logo({ size = 28 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
-      <div style={{ width: size + 6, height: size + 6, borderRadius: 12, background: `linear-gradient(135deg, ${gradientColors})`, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", boxShadow: `0 4px 16px ${C.accentGlow}`, overflow: "hidden" }}>
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ position: "relative", zIndex: 1 }}>
-          <path d="M3 9L12 2L21 9V20C21 20.5304 20.7893 21.0391 20.4142 21.4142C20.0391 21.7893 19.5304 22 19 22H5C4.46957 22 3.96086 21.7893 3.58579 21.4142C3.21071 21.0391 3 20.5304 3 20V9Z" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="rgba(255,255,255,0.15)"/>
-          <path d="M9 22V12H15V22" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          <circle cx="12" cy="8" r="1.5" fill="white"/>
-        </svg>
-        <div style={{ position: "absolute", top: -10, right: -10, width: 20, height: 20, borderRadius: "50%", background: "rgba(255,255,255,0.2)" }} />
-      </div>
-      <span style={{ fontFamily: font.display, fontSize: size * 0.75, fontWeight: 700, color: C.text, letterSpacing: "-0.02em" }}>Match<span style={{ color: C.accent }}>My</span>Room</span>
-    </div>
+    <span className="mmr-app-brand" style={{ fontSize: size * 0.68 }}>
+      <img src="/images/matchmyroom-logo.png" alt="" width={size + 7} height={size + 7} />
+      <span>MatchMyRoom</span>
+    </span>
   );
 }
 
-function NavBar({ setPage, isLoggedIn, user, unreadCount = 0 }) {
+function NavBar({ page, setPage, isLoggedIn, unreadCount = 0 }) {
   return (
-    <nav className="nav-bar" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "16px 32px", background: "rgba(12,10,9,0.92)", backdropFilter: "blur(24px) saturate(180%)", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: "0 4px 24px rgba(0,0,0,0.2)" }}>
-      <div onClick={() => setPage("landing")} style={{ transition: "transform 0.2s ease" }} onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.05)"} onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}><Logo university={user?.university} /></div>
-      <div className="nav-links" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+    <nav className="mmr-app-nav" aria-label="Main navigation">
+      <button type="button" className="mmr-brand-button" aria-label="MatchMyRoom home" onClick={() => setPage(isLoggedIn ? "dashboard" : "landing")}>
+        <Logo />
+      </button>
+      <div className="mmr-app-nav-links">
         {isLoggedIn ? (
           <>
-            <button className="btn-secondary" style={{ padding: "10px 20px", fontSize: 14 }} onClick={() => setPage("dashboard")}>Dashboard</button>
-            <button className="btn-secondary" style={{ padding: "10px 20px", fontSize: 14, position: "relative" }} onClick={() => setPage("messages")}>
+            <button className="btn-secondary" aria-current={page === "dashboard" ? "page" : undefined} onClick={() => setPage("dashboard")}>Matches</button>
+            <button className="btn-secondary" aria-current={page === "messages" ? "page" : undefined} onClick={() => setPage("messages")}>
               Messages
-              {unreadCount > 0 && <span style={{ position: "absolute", top: -8, right: -8, background: C.mcgillRed, color: "white", borderRadius: "50%", width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>{unreadCount}</span>}
+              {unreadCount > 0 && <span className="mmr-unread-count">{unreadCount}</span>}
             </button>
-            <button className="btn-secondary" style={{ padding: "10px 20px", fontSize: 14 }} onClick={() => setPage("profile")}>Profile</button>
-            <button className="btn-primary" style={{ padding: "10px 20px", fontSize: 14 }} onClick={() => setPage("landing")}>Log out</button>
+            <button className="btn-secondary" aria-current={page === "profile" ? "page" : undefined} onClick={() => setPage("profile")}>Profile</button>
+            <button className="btn-secondary" onClick={() => setPage("landing")}>Log out</button>
           </>
         ) : (
           <>
-            <button className="btn-secondary" style={{ padding: "10px 20px", fontSize: 14 }} onClick={() => setPage("login")}>Log in</button>
-            <button className="btn-primary" style={{ padding: "10px 20px", fontSize: 14 }} onClick={() => setPage("signup")}>Sign up</button>
+            <button className="btn-secondary" aria-current={page === "login" ? "page" : undefined} onClick={() => setPage("login")}>Log in</button>
+            <button className="btn-primary" aria-current={page === "signup" ? "page" : undefined} onClick={() => setPage("signup")}>Sign up</button>
           </>
         )}
       </div>
     </nav>
-  );
-}
-
-function LandingPage({ setPage }) {
-  return (
-    <div className="landing-shell" style={{ paddingTop: 80, display: "flex", flexDirection: "column" }}>
-      <section style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "60px 24px", position: "relative", overflow: "hidden" }}>
-        {/* Animated background gradients */}
-        <div style={{ position: "absolute", top: "-20%", left: "50%", transform: "translateX(-50%)", width: 800, height: 800, borderRadius: "50%", background: `radial-gradient(circle, ${C.accentGlow} 0%, transparent 70%)`, pointerEvents: "none", animation: "glow 4s ease-in-out infinite" }} />
-        <div className="anim-float" style={{ position: "absolute", top: "15%", right: "10%", width: 120, height: 120, borderRadius: "50%", background: `radial-gradient(circle, ${C.mcgillRedDark}40, transparent)`, pointerEvents: "none", animationDelay: "0.5s" }} />
-        <div className="anim-float" style={{ position: "absolute", bottom: "20%", left: "8%", width: 100, height: 100, borderRadius: "50%", background: `radial-gradient(circle, ${C.concordiaMaroon}30, transparent)`, pointerEvents: "none", animationDelay: "1s" }} />
-
-        <div className="anim-fade-up" style={{ animationDelay: "0.1s", zIndex: 1 }}>
-          <span style={{ display: "inline-block", padding: "8px 20px", borderRadius: 100, background: C.accentGlow, border: `1px solid ${C.accent}40`, color: C.accent, fontSize: 13, fontWeight: 600, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 32, boxShadow: `0 4px 16px ${C.accentGlow}` }}>
-            🏠 Built for McGill & Concordia students
-          </span>
-        </div>
-        <h1 className="anim-fade-up" style={{ fontFamily: font.display, fontSize: "clamp(42px, 7vw, 80px)", fontWeight: 900, lineHeight: 1.05, letterSpacing: "-0.03em", maxWidth: 800, marginBottom: 24, animationDelay: "0.2s" }}>
-          Find your <span style={{ background: `linear-gradient(135deg, ${C.mcgillRed}, ${C.concordiaMaroon})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>perfect</span><br />roommate
-        </h1>
-        <p className="anim-fade-up" style={{ fontSize: 19, color: C.textMuted, maxWidth: 520, lineHeight: 1.7, marginBottom: 48, animationDelay: "0.35s" }}>
-          Answer a quick questionnaire about your lifestyle, and we’ll match you with compatible students at McGill or Concordia looking for roommates in Montréal.
-        </p>
-        <div className="anim-fade-up" style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center", animationDelay: "0.5s" }}>
-          <button className="btn-primary" style={{ padding: "16px 40px", fontSize: 16 }} onClick={() => setPage("signup")}>Get matched →</button>
-          <button className="btn-secondary" style={{ padding: "16px 40px", fontSize: 16 }} onClick={() => setPage("login")}>I have an account</button>
-        </div>
-      </section>
-      <footer style={{ flexShrink: 0, padding: "32px 24px", borderTop: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", maxWidth: 1000, margin: "0 auto", fontSize: 13, color: C.textDim }}>
-        <Logo size={20} />
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <span style={{ color: C.accent, cursor: "pointer", textDecoration: "underline" }} onClick={() => setPage("tos")}>Terms of Service</span>
-          <span>© 2025 MatchMyRoom · Built for McGill & Concordia students</span>
-        </div>
-      </footer>
-    </div>
   );
 }
 
@@ -1478,99 +1433,20 @@ function DashboardPage({ user, setPage, setSelectedMatch, token }) {
 
   const getInitials = (name) => name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
 
-  // Decorative polaroid-style university photo frames
-  const photoFrames = [
-    { image: "/images/mcgill-university-1-logo.png", label: "McGill Campus", rotation: -12, top: 120, left: 120, size: [190, 150] },
-    { image: "/images/Arts-campus-fall-scaled.jpg", label: "Arts Building", rotation: 7, top: 340, left: 140, size: [180, 140] },
-    { image: "/images/main-redpath-oct2024_0.jpg", label: "McGill", rotation: -4, top: 560, left: 110, size: [170, 150] },
-    { image: "/images/667dd422ff53d8e3758e35c8_5279916243_96267b8e32_b.jpeg", label: "Concordia", rotation: 9, top: 140, right: 130, size: [190, 150] },
-    { image: "/images/mcgill-crest.png", label: "EV Building", rotation: -6, top: 370, right: 120, size: [180, 140] },
-    { image: "/images/Arts-campus-fall-scaled.jpg", label: "Montreal", rotation: 5, top: 580, right: 140, size: [170, 135] },
-  ];
-
   return (
-    <div style={{ minHeight: "100vh", paddingTop: 80, padding: "100px 24px 60px", position: "relative", overflow: "hidden" }}>
-      {/* Decorative university photo frames — scattered like taped polaroids */}
-      {matches.length > 0 && (
-        <div style={{ position: "fixed", top: 80, left: 0, right: 0, bottom: 0, pointerEvents: "none", zIndex: 0, overflow: "hidden" }}>
-          {photoFrames.map((frame, i) => (
-            <div key={i} style={{
-              position: "absolute",
-              top: frame.top,
-              left: frame.left,
-              right: frame.right,
-              width: frame.size[0],
-              transform: `rotate(${frame.rotation}deg)`,
-              background: "#f5f5f0",
-              borderRadius: 4,
-              padding: "8px 8px 28px",
-              boxShadow: "0 4px 16px rgba(0,0,0,0.4), 0 1px 4px rgba(0,0,0,0.2)",
-              opacity: 0.7,
-              transition: "opacity 0.3s",
-            }}>
-              <img src={frame.image} alt={frame.label} style={{
-                width: "100%",
-                height: frame.size[1],
-                objectFit: "cover",
-                borderRadius: 2,
-                display: "block",
-              }} />
-              <div style={{
-                textAlign: "center",
-                marginTop: 8,
-                fontFamily: "'Georgia', serif",
-                fontSize: 10,
-                color: "#555",
-                fontStyle: "italic",
-                letterSpacing: "0.02em",
-              }}>{frame.label}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      <div style={{ maxWidth: 720, margin: "0 auto", position: "relative", zIndex: 1 }}>
-        <div className="anim-fade-up" style={{ marginBottom: 48 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <span style={{ display: "inline-block", padding: "6px 14px", borderRadius: 100, background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.2)", color: C.green, fontSize: 13, fontWeight: 600 }}>✓ Questionnaire complete</span>
-            {matches.length > 0 && (
-              <div style={{ display: "flex", gap: 8, background: C.surfaceLight, padding: 4, borderRadius: 12, border: `1px solid ${C.border}` }}>
-                <button
-                  onClick={() => setViewMode("list")}
-                  style={{
-                    padding: "8px 16px",
-                    borderRadius: 8,
-                    border: "none",
-                    background: viewMode === "list" ? C.accent : "transparent",
-                    color: viewMode === "list" ? "white" : C.text,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    transition: "all 0.2s ease"
-                  }}
-                >
-                  📋 List
-                </button>
-                <button
-                  onClick={() => setViewMode("swipe")}
-                  style={{
-                    padding: "8px 16px",
-                    borderRadius: 8,
-                    border: "none",
-                    background: viewMode === "swipe" ? C.accent : "transparent",
-                    color: viewMode === "swipe" ? "white" : C.text,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    transition: "all 0.2s ease"
-                  }}
-                >
-                  💫 Swipe
-                </button>
-              </div>
-            )}
+    <main className="mmr-dashboard">
+      <div className="mmr-dashboard-content">
+        <div className="mmr-dashboard-header">
+          <div>
+            <h1>Your matches, {user?.name?.split(" ")[0] || "there"}</h1>
+            <p>Find roommates whose living preferences fit yours.</p>
           </div>
-          <h1 style={{ fontFamily: font.display, fontSize: 36, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 8 }}>Your matches, <span style={{ color: C.accent }}>{user?.name?.split(" ")[0] || "there"}</span></h1>
-          <p style={{ color: C.textMuted, fontSize: 16 }}>Based on your lifestyle preferences, here are your most compatible roommates.</p>
+          {matches.length > 0 && (
+            <div className="mmr-view-toggle" role="group" aria-label="Match view">
+              <button type="button" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}>List</button>
+              <button type="button" aria-pressed={viewMode === "swipe"} onClick={() => setViewMode("swipe")}>Swipe</button>
+            </div>
+          )}
         </div>
         <ProfileCompletionMeter profileData={profileData} setPage={setPage} />
 
@@ -1582,23 +1458,23 @@ function DashboardPage({ user, setPage, setSelectedMatch, token }) {
             {!loading && matches.length === 0 && <div style={{ textAlign: "center", padding: "60px 0" }}><div style={{ fontSize: 48, marginBottom: 16 }}>😔</div><div style={{ color: C.textMuted, marginBottom: 8 }}>No matches found yet.</div><div style={{ color: C.textDim, fontSize: 14, marginBottom: 24 }}>You will be notified via email when a match is found for you.</div><button className="btn-secondary" onClick={() => setPage("questionnaire")}>Retake questionnaire</button></div>}
             {!loading && matches.length > 0 && (
               <>
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                <div className="mmr-match-grid">
                   {matches.map((match, i) => {
                     const isExpanded = expandedMatch === i;
                     return (
-                      <div key={i} style={{ background: C.surface, border: `1.5px solid ${isExpanded ? C.accent : C.border}`, borderRadius: 16, overflow: "hidden", transition: "all 0.3s ease", opacity: revealed ? 1 : 0, transform: revealed ? "translateY(0)" : "translateY(20px)", transitionDelay: `${0.1 + i * 0.12}s`, animation: revealed ? `matchReveal 0.6s ease-out ${0.2 + i * 0.12}s both` : "none" }}>
-                        <div style={{ padding: "20px 24px", display: "flex", alignItems: "center", gap: 16, cursor: "pointer" }} onClick={() => setExpandedMatch(isExpanded ? null : i)}>
-                          {match.profile_pic_url ? <img src={match.profile_pic_url} alt={match.name} style={{ width: 52, height: 52, borderRadius: 14, objectFit: "cover", flexShrink: 0 }} /> : <div style={{ width: 52, height: 52, borderRadius: 14, background: `linear-gradient(135deg, ${C.accent}, ${C.accentSoft})`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: font.display, fontSize: 18, fontWeight: 700, color: "white", flexShrink: 0 }}>{getInitials(match.name)}</div>}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 2 }}>{match.name}</div>
-                            <div style={{ fontSize: 13, color: C.textMuted }}>{match.university === "concordia" ? "Concordia" : "McGill"} Student</div>
-                          </div>
-                          <div style={{ textAlign: "center", flexShrink: 0, animation: revealed ? `compatPulse 0.5s ease ${0.8 + i * 0.12}s` : "none" }}>
-                            <div style={{ fontFamily: font.display, fontSize: 28, fontWeight: 900, color: match.compatibility_score >= 90 ? C.green : match.compatibility_score >= 80 ? C.accent : C.textMuted, lineHeight: 1 }}>{Math.round(match.compatibility_score)}%</div>
-                            <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>match</div>
-                          </div>
-                          <div style={{ fontSize: 18, color: C.textDim, transition: "transform 0.2s ease", transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)" }}>▾</div>
-                        </div>
+                      <div key={match.id} style={{ background: C.surface, border: `1.5px solid ${isExpanded ? C.accent : C.border}`, borderRadius: 16, overflow: "hidden", transition: "all 0.3s ease", opacity: revealed ? 1 : 0, transform: revealed ? "translateY(0)" : "translateY(20px)", transitionDelay: `${0.1 + i * 0.12}s`, animation: revealed ? `matchReveal 0.6s ease-out ${0.2 + i * 0.12}s both` : "none" }}>
+                        <button type="button" className="mmr-match-summary" aria-expanded={isExpanded} onClick={() => setExpandedMatch(isExpanded ? null : i)}>
+                          {match.profile_pic_url ? <img src={match.profile_pic_url} alt="" style={{ width: 52, height: 52, borderRadius: 14, objectFit: "cover", flexShrink: 0 }} /> : <span style={{ width: 52, height: 52, borderRadius: 14, background: `linear-gradient(135deg, ${C.accent}, ${C.accentSoft})`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: font.display, fontSize: 18, fontWeight: 700, color: "white", flexShrink: 0 }}>{getInitials(match.name)}</span>}
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <span style={{ display: "block", fontWeight: 700, fontSize: 16, marginBottom: 2 }}>{match.name}</span>
+                            <span style={{ fontSize: 13, color: C.textMuted }}>{match.university === "concordia" ? "Concordia" : "McGill"} Student</span>
+                          </span>
+                          <span style={{ textAlign: "center", flexShrink: 0, animation: revealed ? `compatPulse 0.5s ease ${0.8 + i * 0.12}s` : "none" }}>
+                            <span style={{ display: "block", fontFamily: font.display, fontSize: 25, fontWeight: 900, color: match.compatibility_score >= 90 ? C.green : match.compatibility_score >= 80 ? C.accent : C.textMuted, lineHeight: 1 }}>{Math.round(match.compatibility_score)}%</span>
+                            <span style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>match</span>
+                          </span>
+                          <span aria-hidden="true" style={{ fontSize: 18, color: C.textDim, transition: "transform 0.2s ease", transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)" }}>▾</span>
+                        </button>
                         {isExpanded && (
                           <div className="anim-fade-in" style={{ padding: "0 24px 24px", borderTop: `1px solid ${C.border}`, paddingTop: 20 }}>
                             {match.bio && <div style={{ background: C.surfaceLight, borderRadius: 10, padding: "12px 16px", marginBottom: 16 }}><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>About</div><div style={{ fontSize: 14, lineHeight: 1.6 }}>{match.bio}</div></div>}
@@ -1616,7 +1492,7 @@ function DashboardPage({ user, setPage, setSelectedMatch, token }) {
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -1913,8 +1789,8 @@ export default function App() {
     <ErrorBoundary>
     <div style={{ background: C.bg, minHeight: "100vh", color: C.text, fontFamily: font.body }}>
       <style>{globalStyles}</style>
-      <NavBar page={page} setPage={(p) => { if (p === "landing") handleLogout(); else setPage(p); }} isLoggedIn={isLoggedIn} user={user} unreadCount={unreadCount} />
-      {page === "landing" && <LandingPage setPage={setPage} />}
+      {page !== "landing" && <NavBar page={page} setPage={(p) => { if (p === "landing" && isLoggedIn) handleLogout(); else setPage(p); }} isLoggedIn={isLoggedIn} unreadCount={unreadCount} />}
+      {page === "landing" && <PublicLanding setPage={setPage} />}
       {page === "tos" && <TermsOfServicePage setPage={setPage} />}
       {page === "signup" && <AuthPage mode="signup" setPage={setPage} setPendingEmail={rememberPendingEmail} onAuth={handleAuth} />}
       {page === "login" && <AuthPage mode="login" setPage={setPage} setPendingEmail={rememberPendingEmail} onAuth={handleAuth} />}
